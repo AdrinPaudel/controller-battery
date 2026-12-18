@@ -1,0 +1,417 @@
+# Checks the decoding and saved data inside ControllerBattery.exe. Needs no controller.
+# Run: powershell -ExecutionPolicy Bypass -File test.ps1
+param([string]$Exe = (Join-Path $PSScriptRoot 'ControllerBattery.exe'))
+$ErrorActionPreference = 'Stop'
+$asm = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe))
+$script:failed = 0
+
+function Check($name, $actual, $expected) {
+    if ("$actual" -ceq "$expected") { "PASS $name -> $actual" }
+    else { $script:failed++; "FAIL $name -> $actual (expected $expected)" }
+}
+function Call($type, $method, $arguments) {
+    $asm.GetType($type).GetMethod($method).Invoke($null, [object[]]$arguments)
+}
+function Text($reading) {
+    if ($null -eq $reading) { 'ignored' } else { "$($reading.Battery) $($reading.State)" }
+}
+
+function Crc([byte[]]$data) {
+    $c = [uint32]::MaxValue
+    foreach ($b in (@([byte]0xA1) + $data)) {
+        $c = $c -bxor $b
+        foreach ($i in 1..8) {
+            if ($c -band 1) { $c = ($c -shr 1) -bxor [uint32]3988292384 } else { $c = $c -shr 1 }
+        }
+    }
+    [BitConverter]::GetBytes([uint32]($c -bxor [uint32]::MaxValue))
+}
+function Report($id, $offset, $value, [switch]$Checksum) {
+    $r = New-Object byte[] 78
+    $r[0] = $id
+    $r[$offset] = $value
+    if ($Checksum) { [Array]::Copy((Crc ([byte[]]$r[0..73])), 0, $r, 74, 4) }
+    , $r
+}
+function Sense($report, $bluetooth) {
+    Text (Call 'PlayStation' 'ParseDualSense' @($report.psobject.BaseObject, 78, $bluetooth))
+}
+function Shock($report, $bluetooth) {
+    Text (Call 'PlayStation' 'ParseDualShock4' @($report.psobject.BaseObject, 78, $bluetooth))
+}
+
+"--- PS5"
+Check "BT idle" (Sense (Report 0x31 54 0x07 -Checksum) $true) "75% Not charging"
+Check "BT charging" (Sense (Report 0x31 54 0x14 -Checksum) $true) "45% Charging"
+Check "BT full" (Sense (Report 0x31 54 0x2A -Checksum) $true) "100% Fully charged"
+Check "USB idle" (Sense (Report 0x01 53 0x0A) $false) "100% Not charging"
+Check "BT voltage" (Sense (Report 0x31 54 0xA0 -Checksum) $true) "? Charging paused: voltage or temperature"
+Check "BT temperature" (Sense (Report 0x31 54 0xB0 -Checksum) $true) "? Charging paused: temperature"
+Check "BT charge error" (Sense (Report 0x31 54 0xF0 -Checksum) $true) "? Charging error"
+Check "BT unknown code" (Sense (Report 0x31 54 0x50 -Checksum) $true) "? Unknown"
+$bad = Report 0x31 54 0x07 -Checksum; $bad[54] = 0x09
+Check "BT damaged" (Sense $bad $true) "ignored"
+Check "BT short report" (Sense (Report 0x01 30 0x05) $true) "ignored"
+
+"--- PS4"
+Check "USB idle" (Shock (Report 0x01 30 0x07) $false) "75% Not charging"
+Check "USB charging" (Shock (Report 0x01 30 0x13) $false) "35% Charging"
+Check "USB nearly done" (Shock (Report 0x01 30 0x1A) $false) "100% Charging"
+Check "USB full" (Shock (Report 0x01 30 0x1B) $false) "100% Fully charged"
+Check "USB error" (Shock (Report 0x01 30 0x1F) $false) "? Charging error"
+Check "BT idle" (Shock (Report 0x11 32 0x02 -Checksum) $true) "25% Not charging"
+Check "BT charging" (Shock (Report 0x11 32 0x14 -Checksum) $true) "45% Charging"
+$bad = Report 0x11 32 0x02 -Checksum; $bad[32] = 0x09
+Check "BT damaged" (Shock $bad $true) "ignored"
+
+"--- Xbox (Windows report: percent, status 0 none 1 discharging 2 idle 3 charging, wireless)"
+function FromReport($percent, $status, $wireless) {
+    $r = Call 'Xbox' 'FromReport' @($percent, $status, $wireless)
+    "$($r.Connection) $($r.Battery) $($r.State)"
+}
+Check "wireless idle" (FromReport 80 1 $true) "Wireless 80% Not charging"
+Check "wired charging" (FromReport 40 3 $false) "Wired 40% Charging"
+Check "full on cable" (FromReport 100 2 $false) "Wired 100% Fully charged"
+Check "idle not full" (FromReport 60 2 $true) "Wireless 60% Not charging"
+Check "nothing reported" (FromReport (-1) 0 $false) "Wired ? No battery reading"
+
+"--- Xbox (XInput: battery type 1 wired 2 alkaline 3 NiMH 255 unknown, level 0..3)"
+function FromXInput($type, $level) {
+    $r = Call 'Xbox' 'FromXInput' @([byte]$type, [byte]$level)
+    "$($r.Connection) $($r.Battery) $($r.State)"
+}
+Check "alkaline low" (FromXInput 2 1) "Wireless Low Charging unknown"
+Check "nimh full" (FromXInput 3 3) "Wireless Full Charging unknown"
+Check "wired or dongle" (FromXInput 1 3) "Wired ? No battery reading"
+Check "unknown type" (FromXInput 255 0) "Wireless ? No battery reading"
+
+"--- one row per controller"
+$type = $asm.GetType('Reading')
+function Row($connection, $battery, $id) {
+    [Activator]::CreateInstance($type, [object[]]@($connection, $battery, 'Charging', $id, 'PS5'))
+}
+function Merged($rows) {
+    $arr = [Array]::CreateInstance($type, $rows.Count)
+    for ($i = 0; $i -lt $rows.Count; $i++) { $arr.SetValue($rows[$i].psobject.BaseObject, $i) }
+    $out = $asm.GetType('Controllers').GetMethod('Merge').Invoke($null, [object[]]@(, $arr))
+    ($out | ForEach-Object { "$($_.Connection) $($_.Battery)" }) -join ', '
+}
+Check "same pad twice" (Merged @((Row 'Bluetooth' '15%' 'A'), (Row 'USB' '15%' 'A'))) "USB 15%"
+Check "two pads" (Merged @((Row 'Bluetooth' '15%' 'A'), (Row 'USB' '55%' 'B'))) "Bluetooth 15%, USB 55%"
+Check "USB unreadable" (Merged @((Row 'USB' '?' 'A'), (Row 'Bluetooth' '15%' 'A'))) "Bluetooth 15%"
+Check "no id" (Merged @((Row 'USB' '15%' $null), (Row 'Bluetooth' '15%' $null))) "USB 15%, Bluetooth 15%"
+
+"--- popup contents"
+function BadgeOf($battery, $state) {
+    $r = [Activator]::CreateInstance($type, [object[]]@('USB', $battery, $state, 'A', 'PS5'))
+    $x = Call 'Badge' 'From' @($r.psobject.BaseObject, 1)
+    "$($x.Label) $($x.Level) $($x.Charging) $($x.Full)"
+}
+Check "percent" (BadgeOf '15%' 'Charging') "15% 15 True False"
+Check "full" (BadgeOf '100%' 'Fully charged') "100% 100 False True"
+Check "word level" (BadgeOf 'Medium' 'Charging unknown') "Medium 60 False False"
+Check "unknown" (BadgeOf '?' 'No battery reading') "? -1 False False"
+
+"--- reading loop, fed from a file in place of a controller"
+$private = [Reflection.BindingFlags]'Static,NonPublic'
+$modelType = $asm.GetType('PlayStation').GetNestedType('Model', 'NonPublic')
+function ReadFrom($reports, $bluetooth, $dualSense, $dongle) {
+    $file = Join-Path ([IO.Path]::GetTempPath()) ("cbread-" + [Guid]::NewGuid())
+    $bytes = New-Object Collections.Generic.List[byte]
+    foreach ($r in $reports) { $bytes.AddRange([byte[]]$r.psobject.BaseObject) }
+    [IO.File]::WriteAllBytes($file, $bytes.ToArray())
+    $stream = New-Object IO.FileStream $file, 'Open', 'Read', 'Read', 1, $true
+    try {
+        $model = [Activator]::CreateInstance($modelType, [object[]]@('Pad', $dualSense, $dongle))
+        $method = $asm.GetType('PlayStation').GetMethod('ReadReport', $private)
+        Text ($method.Invoke($null, [object[]]@($stream.psobject.BaseObject, 78, $bluetooth, $model.psobject.BaseObject, 'id')))
+    }
+    finally { $stream.Dispose(); Remove-Item $file }
+}
+$damaged = Report 0x31 54 0x07 -Checksum; $damaged[54] = 0x09
+$good = Report 0x31 54 0x03 -Checksum
+Check "skips damaged, takes next" (ReadFrom @($damaged, $good) $true $true $false) "35% Not charging"
+Check "waits past short report" (ReadFrom @((Report 0x01 30 0), $good) $true $true $false) "35% Not charging"
+Check "silent controller" (ReadFrom @() $true $true $false) "? No battery data, try again"
+Check "adapter with no pad" (ReadFrom @(, (Report 0x01 31 0x04)) $false $false $true) "ignored"
+Check "adapter with a pad" (ReadFrom @(, (Report 0x01 30 0x05)) $false $false $true) "55% Not charging"
+
+"--- choosing between the two Xbox sources"
+$listType = [Collections.Generic.List`1].MakeGenericType($type)
+function ListOf($items) {
+    $list = [Activator]::CreateInstance($listType)
+    foreach ($i in $items) {
+        $list.Add([Activator]::CreateInstance($type, [object[]]@($i[0], $i[1], 's', $i[2], 'Xbox')))
+    }
+    , $list
+}
+function Combined($windows, $xinput) {
+    $out = Call 'Xbox' 'Combine' @((ListOf $windows).psobject.BaseObject, (ListOf $xinput).psobject.BaseObject)
+    ($out | ForEach-Object { "$($_.Battery)@$($_.Id)" }) -join ', '
+}
+Check "Windows list empty" (Combined @() @(, @('Wireless', 'Low', 'xinput-0'))) "Low@xinput-0"
+Check "Windows lists fewer" (Combined @(, @('Wireless', '80%', 'w1')) @(@('Wireless', 'Low', 'xinput-0'), @('Wired', '?', 'xinput-1'))) "Low@xinput-0, ?@xinput-1"
+Check "one pad, id stays put" (Combined @(, @('Wireless', '80%', 'w1')) @(, @('Wireless', 'Low', 'xinput-0'))) "80%@xinput-0"
+Check "one pad, gap filled" (Combined @(, @('Wireless', '?', 'w1')) @(, @('Wireless', 'Low', 'xinput-0'))) "Low@xinput-0"
+Check "only Windows sees it" (Combined @(, @('Wireless', '80%', 'w1')) @()) "80%@w1"
+
+"--- one broken source"
+$sourceType = [Func`1].MakeGenericType($listType)
+function Collected($block) {
+    $source = [Management.Automation.LanguagePrimitives]::ConvertTo($block, $sourceType)
+    $out = Call 'Controllers' 'Collect' @('Xbox', $source)
+    ($out | ForEach-Object { "$($_.Name) $($_.Connection) $($_.State)" }) -join ', '
+}
+Check "failure becomes a row" (Collected { throw 'boom' }) "Xbox - Check failed: boom"
+
+"--- popup skips error rows"
+$choiceType = $asm.GetType('PopupChoices')
+function Choices($on, $size) { [Activator]::CreateInstance($choiceType, [object[]]@($on, $size, $null)) }
+function Badges($items, $choices) {
+    @(Call 'Overlay' 'Badges' @((ListOf $items).psobject.BaseObject, $choices.psobject.BaseObject))
+}
+function Numbers($items, $choices) { (Badges $items $choices | ForEach-Object { $_.Number }) -join ',' }
+$three = @(@('USB', '15%', 'a'), @('USB', '50%', 'b'), @('USB', '90%', 'c'))
+$all = Choices $true 100
+Check "error row left out" (Numbers @(@('USB', '15%', 'a'), @('-', '?', 'error-Xbox')) $all) "1"
+Check "everyone ticked" (Numbers $three $all) "1,2,3"
+Check "one unticked keeps numbers" (Numbers $three $all.With('b', $false)) "1,3"
+Check "only one ticked" (Numbers $three (Choices $false 100).With('c', $true)) "3"
+Check "header off clears ticks" (Numbers $three $all.With('b', $true).All($false)) ""
+Check "size is limited" "$((Choices $true 10).Size) $((Choices $true 999).Size)" "60 200"
+
+"--- popup layout"
+function Width($label, $state) {
+    $r = [Activator]::CreateInstance($type, [object[]]@('USB', $label, $state, 'a', 'PS5'))
+    $list = [Activator]::CreateInstance([Collections.Generic.List`1].MakeGenericType($asm.GetType('Badge')))
+    $list.Add((Call 'Badge' 'From' @($r.psobject.BaseObject, 1)))
+    (Call 'Overlay' 'ContentSize' @(, $list.psobject.BaseObject)).Width
+}
+Check "no room kept for a missing mark" ((Width '15%' 'Not charging') -lt (Width '15%' 'Charging')) $true
+Check "width follows the text" ((Width '5%' 'Charging') -lt (Width '100%' 'Charging')) $true
+Check "narrower than before" ((Width '15%' 'Charging') -lt 120) $true
+
+"--- table"
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$grid = [Activator]::CreateInstance($asm.GetType('ControllerGrid'), [object[]]@([single]1.0))
+$grid.Size = New-Object Drawing.Size 900, 300
+[void]$grid.Handle
+$noNotes = New-Object 'System.Collections.Generic.Dictionary[string,string]'
+function Pads($ids) {
+    $list = ListOf @()
+    foreach ($id in $ids) {
+        $list.Add([Activator]::CreateInstance($type, [object[]]@('USB', '50%', 's', $id, $id)))
+    }
+    , $list
+}
+function Order { ($grid.Rows | ForEach-Object { $_.Cells['Controller'].Value }) -join ', ' }
+$grid.Display((Pads @('b', 'c')).psobject.BaseObject, $noNotes)
+$grid.Display((Pads @('a', 'b', 'c')).psobject.BaseObject, $noNotes)
+Check "rows follow the numbering" (Order) "a #1, b #2, c #3"
+$grid.CurrentCell = $grid.Rows[2].Cells['Notes']
+[void]$grid.BeginEdit($false)
+$grid.EditingControl.Text = 'typing'
+$grid.Display((Pads @('b', 'c')).psobject.BaseObject, $noNotes)
+Check "still typing after another pad left" ($grid.IsCurrentCellInEditMode -and $grid.EditingControl.Text -eq 'typing') $true
+Check "the one that left says so" (($grid.Rows | ForEach-Object { $_.Cells['Status'].Value }) -contains 'Disconnected') $true
+$grid.Display((Pads @('b', 'c', 'd')).psobject.BaseObject, $noNotes)
+Check "still typing after a pad joined" ($grid.IsCurrentCellInEditMode -and $grid.EditingControl.Text -eq 'typing') $true
+[void]$grid.EndEdit()
+$grid.Display((Pads @('b', 'c', 'd')).psobject.BaseObject, $noNotes)
+Check "left pad removed afterwards" (Order) "b #1, c #2, d #3"
+Check "note still there" $grid.Rows[1].Cells['Notes'].Value 'typing'
+$anonymous = ListOf @()
+$anonymous.Add([Activator]::CreateInstance($type, [object[]]@('USB', '?', 's', $null, 'PS5')))
+$grid.Display($anonymous.psobject.BaseObject, $noNotes)
+Check "no note on an unknown pad" $grid.Rows[0].Cells['Notes'].ReadOnly $true
+
+$grid.Display((Pads @('b', 'c')).psobject.BaseObject, $noNotes)
+function Ticks { ($grid.Rows | ForEach-Object { [bool]$_.Cells['Popup'].Value }) -join ' ' }
+$grid.ShowChoices((Choices $true 100))
+Check "all ticked" "$(Ticks) / $($grid.PopupSwitch.CheckState)" "True True / Checked"
+$grid.ShowChoices((Choices $true 100).With('c', $false))
+Check "some ticked" "$(Ticks) / $($grid.PopupSwitch.CheckState)" "True False / Indeterminate"
+$grid.ShowChoices((Choices $false 150))
+Check "none ticked" "$(Ticks) / $($grid.PopupSwitch.CheckState)" "False False / Unchecked"
+Check "header box says it is for all" $grid.PopupSwitch.Text "All popups"
+$script:clicked = ''
+$grid.PopupTicked = [Action[string, bool]] { param($id, $on) $script:clicked = "$id $on" }
+$toggle = $asm.GetType('ControllerGrid').GetMethod('ToggleRow', [Reflection.BindingFlags]'Instance,NonPublic')
+[void]$toggle.Invoke($grid.psobject.BaseObject, [object[]]@($grid.Rows[1].psobject.BaseObject))
+Check "clicking a row tick" $script:clicked "c True"
+Check "lines between columns" "$($grid.CellBorderStyle)" "Single"
+$grid.Dispose()
+
+"--- column widths"
+function Fit($available) {
+    $widths = Call 'ColumnFit' 'Widths' @([int[]](100, 80, 60), [int[]](50, 40, 60), [int]$available, 2, [int[]](2, 1, 0))
+    $widths -join ' '
+}
+Check "spare space goes to notes" (Fit 300) "100 80 120"
+Check "exact fit" (Fit 240) "100 80 60"
+Check "shrinks in order" (Fit 210) "100 50 60"
+Check "shrinks the next one too" (Fit 180) "80 40 60"
+Check "never below the smallest" (Fit 20) "50 40 60"
+
+$form = New-Object Windows.Forms.Form
+$form.Font = New-Object Drawing.Font 'Segoe UI', 9
+$table = [Activator]::CreateInstance($asm.GetType('ControllerGrid'), [object[]]@([single]1.0))
+$table.Font = $form.Font
+$table.Dock = 'None'
+$table.Size = New-Object Drawing.Size 640, 200
+[void]$table.Handle
+$pads = Pads @('b', 'c')
+function Total { ($table.Columns | Measure-Object -Property Width -Sum).Sum }
+function Wide($name) { $table.Columns[$name].Width }
+function Sideways { @($table.Controls | Where-Object { $_ -is [Windows.Forms.HScrollBar] -and $_.Visible }).Count }
+$table.Display($pads.psobject.BaseObject, $noNotes)
+$empty = $table.PreferredTotal
+Check "no note, narrow table" ($empty -lt 640) $true
+Check "status fits its words" ((Wide 'Status') -lt 110) $true
+Check "popup column is narrow" ((Wide 'Popup') -lt 120) $true
+$table.Size = New-Object Drawing.Size 480, 200
+Check "fits a narrow window" ((Total) -lt 480) $true
+[Windows.Forms.Application]::DoEvents()
+Check "no sideways scrolling" (Sideways) 0
+$table.Size = New-Object Drawing.Size 640, 200
+$table.Rows[0].Cells['Notes'].Value = 'the blue controller from the drawer'
+$table.Arrange()
+Check "a note widens the table" ($table.PreferredTotal -gt $empty + 100) $true
+$table.Columns['Controller'].Width = 150
+$table.Display($pads.psobject.BaseObject, $noNotes)
+Check "a dragged column keeps its width" (Wide 'Controller') 150
+$table.Dispose(); $form.Dispose()
+
+"--- bottom bar"
+$bar = [Activator]::CreateInstance($asm.GetType('BottomBar'), [object[]]@([single]1.0))
+$script:moved = 0
+$script:ticked = @()
+$bar.SizeChosen = [Action[int]] { param($v) $script:moved = $v }
+$bar.AutoStartChosen = [Action[bool]] { param($on) $script:ticked += $on }
+$bar.Percent = 150
+Check "shows the saved size" "$($bar.Percent) $($bar.Readout)" "150 150%"
+Check "setting it is not a change" $script:moved 0
+$bar.Slider.Value = 8
+Check "sliding reports the size" "$($script:moved) $($bar.Readout)" "80 80%"
+Check "start with Windows is off" $bar.AutoStart $false
+$bar.AutoStart = $true
+Check "setting the tick is not a change" $script:ticked.Count 0
+$bar.StartBox.Checked = $false
+Check "unticking is reported" ($script:ticked -join ' ') "False"
+$bar.Size = New-Object Drawing.Size 500, 32
+$bar.PerformLayout()
+Check "start box is at the far left" ($bar.StartBox.Left -lt 20 -and $bar.StartBox.Right -lt $bar.Slider.Parent.Left) $true
+$bar.Dispose()
+
+"--- start with Windows"
+$root = 'Software\ControllerBatteryTest'
+[Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($root, $false)
+$exePath = 'C:\Apps\My Tools\ControllerBattery.exe'
+Check "startup command opens in the tray" (Call 'Startup' 'Command' @($exePath)) "`"$exePath`" --tray"
+Check "off before it is ticked" (Call 'Startup' 'IsOn' @($exePath, $root)) $false
+Call 'Startup' 'Set' @($exePath, $true, $root)
+Check "on after ticking" (Call 'Startup' 'IsOn' @($exePath, $root)) $true
+Check "another copy of the exe is not on" (Call 'Startup' 'IsOn' @('D:\other\ControllerBattery.exe', $root)) $false
+$approved = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey("$root\Explorer\StartupApproved\Run")
+$approved.SetValue('ControllerBattery', [byte[]](3, 0, 0, 0), 'Binary')
+Check "switched off in Task Manager shows as off" (Call 'Startup' 'IsOn' @($exePath, $root)) $false
+Call 'Startup' 'Set' @($exePath, $true, $root)
+Check "ticking again switches it back on" (Call 'Startup' 'IsOn' @($exePath, $root)) $true
+Call 'Startup' 'Set' @($exePath, $false, $root)
+Check "off after unticking" (Call 'Startup' 'IsOn' @($exePath, $root)) $false
+$approved.Close()
+[Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($root, $false)
+
+"--- first open"
+$fresh = [IO.Path]::Combine([IO.Path]::GetTempPath(), "cb-first-" + [Guid]::NewGuid().ToString('N'))
+Check "new PC gets the welcome" (Call 'Welcome' 'Needed' @($fresh)) $true
+Call 'Welcome' 'Done' @($fresh)
+Check "only once" (Call 'Welcome' 'Needed' @($fresh)) $false
+Remove-Item $fresh -Recurse -Force
+
+"--- about box and version"
+$aboutType = $asm.GetType('About')
+$aboutText = $aboutType.GetProperty('Text').GetValue($null)
+$version = $aboutType.GetProperty('Version').GetValue($null)
+Check "version" $version "1.0.0"
+Check "exe carries the version" ([Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).ProductVersion) "1.0.0"
+$paths = @($asm.GetCustomAttributesData() | Where-Object { $_.AttributeType.Name -eq 'DefaultDllImportSearchPathsAttribute' })
+Check "loads Windows DLLs from System32 only" "$($paths.Count) $($paths[0].ConstructorArguments[0].Value)" "1 2048"
+Check "one icon is made and reused" ([object]::ReferenceEquals((Call 'Icons' 'App' @()), (Call 'Icons' 'App' @()))) $true
+Check "exe names its maker" ([Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).CompanyName) "Adrin Paudel"
+foreach ($needed in @('1.0.0', 'Adrin Paudel', 'WHAT IT DOES NOT DO', 'never connects to the internet',
+        'https://github.com/AdrinPaudel/controller-battery', '/controller-battery')) {
+    Check "about box mentions $needed" $aboutText.Contains($needed) $true
+}
+
+"--- title bar button"
+$spot = Call 'TitleButton' 'Place' @([Drawing.Rectangle]::new(100, 50, 600, 300), [Drawing.Rectangle]::new(450, 1, 140, 30), [int]32)
+Check "sits just left of minimize" "$($spot.X) $($spot.Y) $($spot.Width) $($spot.Height)" "518 51 32 30"
+# The app is DPI aware; Windows reports the title bar in real pixels, so the test must be too.
+Add-Type -Name Dpi -Namespace Test -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
+[void][Test.Dpi]::SetProcessDPIAware()
+$window = New-Object Windows.Forms.Form
+$window.ShowInTaskbar = $false
+$window.StartPosition = 'Manual'
+$window.Location = New-Object Drawing.Point -4000, -4000
+$window.Size = New-Object Drawing.Size 700, 250
+$button = [Activator]::CreateInstance($asm.GetType('TitleButton'), [object[]]@($window.psobject.BaseObject, [single]1.0))
+$window.Show(); [Windows.Forms.Application]::DoEvents()
+Check "shows with the window" $button.Visible $true
+"      window $($window.Bounds) client top $($window.PointToScreen([Drawing.Point]::Empty).Y) button $($button.Bounds)"
+Check "is in the title bar" ($button.Top -ge $window.Top -and $button.Bottom -le $window.PointToScreen([Drawing.Point]::Empty).Y) $true
+Check "is in the right half" ($button.Left -gt $window.Left + 350 -and $button.Right -lt $window.Right - 60) $true
+$before = $button.Left - $window.Left
+$window.Left = -3600; $window.Width = 900; [Windows.Forms.Application]::DoEvents()
+Check "follows a move and resize" ($button.Left - $window.Left) ($before + 200)
+$window.Hide(); [Windows.Forms.Application]::DoEvents()
+Check "hides with the window" $button.Visible $false
+$window.Show(); [Windows.Forms.Application]::DoEvents()
+Check "comes back with the window" $button.Visible $true
+$window.Dispose()
+
+"--- saved data"
+$folder = Join-Path ([IO.Path]::GetTempPath()) ("cbtest-" + [Guid]::NewGuid())
+$popupFile = [string](Join-Path $folder 'popup.txt')
+$notesFile = [string](Join-Path $folder 'notes.txt')
+function Loaded {
+    $c = Call 'Settings' 'Load' @($popupFile)
+    "$($c.DefaultOn) $($c.Size) a=$($c.IsOn('a')) b=$($c.IsOn('b'))"
+}
+Check "popup default off" (Loaded) "False 100 a=False b=False"
+[void](New-Item -ItemType Directory $folder)
+[IO.File]::WriteAllText($popupFile, 'on')
+Check "old setting file still read" (Loaded) "True 100 a=True b=True"
+$saved = (Choices $true 140).With('b', $false)
+[void](Call 'Settings' 'Save' @($popupFile, $saved.psobject.BaseObject))
+Check "choices saved" (Loaded) "True 140 a=True b=False"
+Check "no notes yet" (Call 'Notes' 'Load' @($notesFile)).Count 0
+$notes = New-Object 'System.Collections.Generic.Dictionary[string,string]'
+$notes['aa11'] = 'blue one'
+$notes['bb22'] = "two`twords`nand a line"
+$notes['cc33'] = ''
+[void](Call 'Notes' 'Save' @($notesFile, $notes.psobject.BaseObject))
+$back = Call 'Notes' 'Load' @($notesFile)
+Check "note saved" $back['aa11'] 'blue one'
+Check "tabs and lines cleaned" $back['bb22'] 'two words and a line'
+Check "empty note dropped" $back.ContainsKey('cc33') $false
+Check "no temp file left" (Test-Path ($notesFile + '.tmp')) $false
+[void](Call 'Notes' 'Save' @($notesFile, $notes.psobject.BaseObject))
+Check "second save replaces" (Call 'Notes' 'Load' @($notesFile))['aa11'] 'blue one'
+
+$storeType = $asm.GetType('NoteStore')
+$store = [Activator]::CreateInstance($storeType, [object[]]@($notesFile))
+$lock = [IO.File]::Open($notesFile, 'Open', 'ReadWrite', 'None')
+$loadFailed = $false; try { $store.Load() } catch { $loadFailed = $true }
+$saveFailed = $false; try { $store.Set('dd44', 'new one') } catch { $saveFailed = $true }
+$lock.Dispose()
+Check "locked file is reported" "$loadFailed $saveFailed" 'True True'
+$store.Set('ee55', 'later one')
+$back = Call 'Notes' 'Load' @($notesFile)
+Check "old notes survive" $back['aa11'] 'blue one'
+Check "notes typed meanwhile kept" "$($back['dd44']), $($back['ee55'])" 'new one, later one'
+Remove-Item $folder -Recurse
+
+""
+"failed: $($script:failed)"
+exit $script:failed
