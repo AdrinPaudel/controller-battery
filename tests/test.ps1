@@ -1,6 +1,6 @@
 # Checks the decoding and saved data inside ControllerBattery.exe. Needs no controller.
-# Run: powershell -ExecutionPolicy Bypass -File test.ps1
-param([string]$Exe = (Join-Path $PSScriptRoot 'ControllerBattery.exe'))
+# Run: powershell -ExecutionPolicy Bypass -File tests\test.ps1
+param([string]$Exe = (Join-Path $PSScriptRoot '..\ControllerBattery.exe'))
 $ErrorActionPreference = 'Stop'
 $asm = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe))
 $script:failed = 0

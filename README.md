@@ -2,7 +2,7 @@
 
 A small Windows app that shows which game controllers are connected, their battery level and whether they are charging.
 
-![The app window with two controllers](screenshot.png)
+![The app window with two controllers](docs/screenshot.png)
 
 **[Download the latest version](https://github.com/AdrinPaudel/controller-battery/releases/latest)** for Windows 10 and 11. Pick one:
 
@@ -64,7 +64,7 @@ The installer is built from [installer.iss](installer.iss) with [Inno Setup 6](h
 Tests (no controller needed):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File test.ps1
+powershell -ExecutionPolicy Bypass -File tests\test.ps1
 ```
 
 ## Licence
