@@ -333,13 +333,13 @@ Remove-Item $fresh -Recurse -Force
 $aboutType = $asm.GetType('About')
 $aboutText = $aboutType.GetProperty('Text').GetValue($null)
 $version = $aboutType.GetProperty('Version').GetValue($null)
-Check "version" $version "1.0.0"
-Check "exe carries the version" ([Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).ProductVersion) "1.0.0"
+Check "version" $version "1.0.1"
+Check "exe carries the version" ([Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).ProductVersion) "1.0.1"
 $paths = @($asm.GetCustomAttributesData() | Where-Object { $_.AttributeType.Name -eq 'DefaultDllImportSearchPathsAttribute' })
 Check "loads Windows DLLs from System32 only" "$($paths.Count) $($paths[0].ConstructorArguments[0].Value)" "1 2048"
 Check "one icon is made and reused" ([object]::ReferenceEquals((Call 'Icons' 'App' @()), (Call 'Icons' 'App' @()))) $true
 Check "exe names its maker" ([Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).CompanyName) "Adrin Paudel"
-foreach ($needed in @('1.0.0', 'Adrin Paudel', 'WHAT IT DOES NOT DO', 'never connects to the internet',
+foreach ($needed in @('1.0.1', '%APPDATA%\ControllerBattery', 'Adrin Paudel', 'WHAT IT DOES NOT DO', 'never connects to the internet',
         'https://github.com/AdrinPaudel/controller-battery', '/controller-battery')) {
     Check "about box mentions $needed" $aboutText.Contains($needed) $true
 }
@@ -411,6 +411,24 @@ $back = Call 'Notes' 'Load' @($notesFile)
 Check "old notes survive" $back['aa11'] 'blue one'
 Check "notes typed meanwhile kept" "$($back['dd44']), $($back['ee55'])" 'new one, later one'
 Remove-Item $folder -Recurse
+
+"--- settings folder"
+$appData = [IO.Path]::Combine([IO.Path]::GetTempPath(), "cb-appdata-" + [Guid]::NewGuid().ToString('N'))
+$oldFolder = [IO.Path]::Combine($appData, 'PS5Battery')
+$newFolder = [IO.Path]::Combine($appData, 'ControllerBattery')
+Check "new PC uses the new name" (Call 'Settings' 'Folder' @($appData)) $newFolder
+[void][IO.Directory]::CreateDirectory($oldFolder)
+[IO.File]::WriteAllText([IO.Path]::Combine($oldFolder, 'notes.txt'), "aa11`tblue one")
+$lock = [IO.File]::Open([IO.Path]::Combine($oldFolder, 'notes.txt'), 'Open', 'Read', 'None')
+Check "old folder is used while it cannot be renamed" (Call 'Settings' 'Folder' @($appData)) $oldFolder
+$lock.Dispose()
+Check "old folder is renamed" (Call 'Settings' 'Folder' @($appData)) $newFolder
+Check "notes come along" (Call 'Notes' 'Load' @([IO.Path]::Combine($newFolder, 'notes.txt')))['aa11'] 'blue one'
+Check "old folder is gone" ([IO.Directory]::Exists($oldFolder)) $false
+[void][IO.Directory]::CreateDirectory($oldFolder)
+Check "an existing new folder wins" (Call 'Settings' 'Folder' @($appData)) $newFolder
+Check "and the old one is left alone" ([IO.Directory]::Exists($oldFolder)) $true
+Remove-Item $appData -Recurse
 
 ""
 "failed: $($script:failed)"

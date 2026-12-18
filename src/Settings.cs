@@ -11,10 +11,25 @@ public static class Settings
     {
         get
         {
-            // The folder keeps the app's first name so earlier choices are not lost.
             string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            return Path.Combine(appData, "PS5Battery", "popup.txt");
+            return Path.Combine(Folder(appData), "popup.txt");
         }
+    }
+
+    // Where choices and notes are kept. Version 1.0.0 called it "PS5Battery"; that folder
+    // is renamed once, and used as it is for now if Windows will not let go of it.
+    public static string Folder(string appData)
+    {
+        string folder = Path.Combine(appData, "ControllerBattery");
+        string former = Path.Combine(appData, "PS5Battery");
+        if (Directory.Exists(folder) || !Directory.Exists(former)) return folder;
+        try
+        {
+            Directory.Move(former, folder);
+        }
+        catch (IOException) { return former; }
+        catch (UnauthorizedAccessException) { return former; }
+        return folder;
     }
 
     // Popup off at normal size when nothing was saved yet or the file cannot be read.

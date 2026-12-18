@@ -1,7 +1,7 @@
 ; Builds ControllerBattery-Setup.exe with Inno Setup 6. Run build.cmd first.
 #define AppName "Controller Battery"
 #define AppExe "ControllerBattery.exe"
-#define AppVersion "1.0.0"
+#define AppVersion "1.0.1"
 #define AppUrl "https://github.com/AdrinPaudel/controller-battery"
 
 [Setup]

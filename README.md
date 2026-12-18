@@ -35,9 +35,9 @@ To read a PlayStation controller over Bluetooth, the app switches it to its full
 
 ## Privacy
 
-The app never connects to the internet and collects nothing. It saves your popup choices and notes in `%APPDATA%\PS5Battery`. If you tick **Start with Windows**, it also adds itself to your startup apps, and unticking removes it.
+The app never connects to the internet and collects nothing. It saves your popup choices and notes in `%APPDATA%\ControllerBattery`. If you tick **Start with Windows**, it also adds itself to your startup apps, and unticking removes it.
 
-To remove it: if you installed it, uninstall it from Windows Settings. If you use the single file, untick **Start with Windows**, quit from the tray and delete the file. Either way, delete `%APPDATA%\PS5Battery` if you also want your notes gone.
+To remove it: if you installed it, uninstall it from Windows Settings. If you use the single file, untick **Start with Windows**, quit from the tray and delete the file. Either way, delete `%APPDATA%\ControllerBattery` if you also want your notes gone.
 
 ## "Windows protected your PC"
 

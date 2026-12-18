@@ -45,7 +45,7 @@ public static class About
                 "",
                 "YOUR PRIVACY",
                 "The app never connects to the internet and collects nothing. It saves your",
-                "popup choices and notes in %APPDATA%\\PS5Battery. If you tick \"Start with",
+                "popup choices and notes in %APPDATA%\\ControllerBattery. If you tick \"Start with",
                 "Windows\", it also adds itself to your startup apps.",
                 "",
                 "OPEN SOURCE (MIT licence)",
