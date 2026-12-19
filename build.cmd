@@ -9,5 +9,6 @@ if "%OUT%"=="" set OUT=%~dp0ControllerBattery.exe
 "%NET%\csc.exe" /nologo /target:winexe /win32icon:"%~dp0src\icon.ico" /out:"%OUT%" ^
  /r:System.Windows.Forms.dll /r:System.Drawing.dll ^
  /r:"%NET%\System.Runtime.dll" /r:"%NET%\System.Runtime.InteropServices.WindowsRuntime.dll" ^
+ /r:"%META%\Windows.ApplicationModel.winmd" ^
  /r:"%META%\Windows.Foundation.winmd" /r:"%META%\Windows.Gaming.winmd" ^
  /r:"%META%\Windows.Devices.winmd" /r:"%META%\Windows.System.winmd" "%~dp0src\*.cs"

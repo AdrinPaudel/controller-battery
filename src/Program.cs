@@ -19,7 +19,7 @@ static class Program
     [STAThread]
     static void Main(string[] args)
     {
-        bool startHidden = Array.IndexOf(args, Startup.TrayArgument) >= 0;
+        bool startHidden = Array.IndexOf(args, Startup.TrayArgument) >= 0 || StoreStartup.StartedAtSignIn();
         bool first;
         using (var instance = new Mutex(true, InstanceName, out first))
         using (var showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, ShowSignalName))

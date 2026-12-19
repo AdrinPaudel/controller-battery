@@ -1,0 +1,5 @@
+# Fill these in from Partner Center: Apps and games > Controller Battery > Product identity.
+# Until then build-store.ps1 makes a package that only looks right; the Store will not accept it.
+Name=REPLACE-ME.ControllerBattery
+Publisher=CN=REPLACE-ME
+PublisherDisplayName=REPLACE ME

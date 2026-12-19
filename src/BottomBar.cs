@@ -47,7 +47,7 @@ class BottomBar : Panel
         readout.Margin = new Padding(0, 0, px(4), 0);
 
         var caption = new Label();
-        caption.Text = "Popup size";
+        caption.Text = "Overlay size";
         caption.AutoSize = true;
         caption.Margin = new Padding(0, px(8), 0, 0);
 

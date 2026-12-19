@@ -19,6 +19,7 @@ public static class Startup
     // True when Windows will start this very exe at sign-in.
     public static bool IsOn(string exe, string root = WindowsKey)
     {
+        if (StoreStartup.IsPackaged()) return StoreStartup.IsEnabled(); // the Store version
         using (RegistryKey run = Registry.CurrentUser.OpenSubKey(root + RunKey))
         using (RegistryKey approved = Registry.CurrentUser.OpenSubKey(root + ApprovedKey))
         {
@@ -33,6 +34,11 @@ public static class Startup
 
     public static void Set(string exe, bool on, string root = WindowsKey)
     {
+        if (StoreStartup.IsPackaged())
+        {
+            StoreStartup.Set(on);
+            return;
+        }
         using (RegistryKey run = Registry.CurrentUser.CreateSubKey(root + RunKey))
         {
             if (on) run.SetValue(Name, Command(exe));

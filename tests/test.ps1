@@ -233,7 +233,7 @@ $grid.ShowChoices((Choices $true 100).With('c', $false))
 Check "some ticked" "$(Ticks) / $($grid.PopupSwitch.CheckState)" "True False / Indeterminate"
 $grid.ShowChoices((Choices $false 150))
 Check "none ticked" "$(Ticks) / $($grid.PopupSwitch.CheckState)" "False False / Unchecked"
-Check "header box says it is for all" $grid.PopupSwitch.Text "All popups"
+Check "header box says it is for all" $grid.PopupSwitch.Text "All overlay"
 $script:clicked = ''
 $grid.PopupTicked = [Action[string, bool]] { param($id, $on) $script:clicked = "$id $on" }
 $toggle = $asm.GetType('ControllerGrid').GetMethod('ToggleRow', [Reflection.BindingFlags]'Instance,NonPublic')
@@ -333,16 +333,17 @@ Remove-Item $fresh -Recurse -Force
 $aboutType = $asm.GetType('About')
 $aboutText = $aboutType.GetProperty('Text').GetValue($null)
 $version = $aboutType.GetProperty('Version').GetValue($null)
-Check "version" $version "1.0.1"
-Check "exe carries the version" ([Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).ProductVersion) "1.0.1"
+Check "version" $version "1.0.2"
+Check "exe carries the version" ([Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).ProductVersion) "1.0.2"
 $paths = @($asm.GetCustomAttributesData() | Where-Object { $_.AttributeType.Name -eq 'DefaultDllImportSearchPathsAttribute' })
 Check "loads Windows DLLs from System32 only" "$($paths.Count) $($paths[0].ConstructorArguments[0].Value)" "1 2048"
 Check "one icon is made and reused" ([object]::ReferenceEquals((Call 'Icons' 'App' @()), (Call 'Icons' 'App' @()))) $true
 Check "exe names its maker" ([Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).CompanyName) "Adrin Paudel"
-foreach ($needed in @('1.0.1', '%APPDATA%\ControllerBattery', 'Adrin Paudel', 'WHAT IT DOES NOT DO', 'never connects to the internet',
+foreach ($needed in @('1.0.2', '%APPDATA%\ControllerBattery', 'Adrin Paudel', 'WHAT IT DOES NOT DO', 'never connects to the internet', 'never collects anything',
         'https://github.com/AdrinPaudel/controller-battery', '/controller-battery')) {
     Check "about box mentions $needed" $aboutText.Contains($needed) $true
 }
+Check "about box says overlay, not popup" ($aboutText.ToLower().Contains('popup') -or $aboutText.ToLower().Contains('pop-up')) $false
 
 "--- title bar button"
 $spot = Call 'TitleButton' 'Place' @([Drawing.Rectangle]::new(100, 50, 600, 300), [Drawing.Rectangle]::new(450, 1, 140, 30), [int]32)
@@ -411,6 +412,69 @@ $back = Call 'Notes' 'Load' @($notesFile)
 Check "old notes survive" $back['aa11'] 'blue one'
 Check "notes typed meanwhile kept" "$($back['dd44']), $($back['ee55'])" 'new one, later one'
 Remove-Item $folder -Recurse
+
+"--- notes hint and address"
+Check "address is written like a MAC" (Call 'Reading' 'Mac' @('a1b2c3d4e5f6')) 'A1:B2:C3:D4:E5:F6'
+foreach ($notMac in 'xinput-0', 'PS5-0', '\\?\hid#vid_1234', 'a1b2c3d4e5fz') {
+    Check "no address for $notMac" ($null -eq (Call 'Reading' 'Mac' @($notMac))) $true
+}
+$table = [Activator]::CreateInstance($asm.GetType('ControllerGrid'), [object[]]@([single]1.0))
+$pads = Pads @('a1b2c3d4e5f6', 'xinput-0')
+$table.Display($pads.psobject.BaseObject, $noNotes)
+Check "empty note invites typing" $table.HintFor(0) 'Add note'
+$table.Rows[0].Cells['Notes'].Value = 'blue one'
+Check "a written note has no hint" ($null -eq $table.HintFor(0)) $true
+Check "the hint is not saved as a note" "$($table.Rows[1].Cells['Notes'].Value)" ''
+Check "clicking a controller shows its address" ($table.AddressLines(0) -join ' / ') 'MAC address: A1:B2:C3:D4:E5:F6 / Note and overlay are remembered for specific MAC addresses'
+Check "says so when there is none" ($table.AddressLines(1) -join ' / ') 'Windows does not give an address for this controller'
+$withMac = $table.AddressItems(0)
+Check "address menu has two lines, no copy button" (($withMac | ForEach-Object { $_.Text }) -join ' / ') 'MAC address: A1:B2:C3:D4:E5:F6 / Note and overlay are remembered for specific MAC addresses'
+Check "the address line is clickable and says so" "$($withMac[0].Enabled) $($withMac[0].ToolTipText)" 'True Click to copy'
+Check "the explanation line is plain text" $withMac[1].Enabled $false
+$noMac = $table.AddressItems(1)
+Check "nothing to copy without an address" "$($noMac.Count) $($noMac[0].Enabled)" '1 False'
+$table.Dispose()
+
+"--- updated time"
+$clock = [Activator]::CreateInstance($asm.GetType('ControllerGrid'), [object[]]@([single]1.0))
+$clock.Display((Pads @('a1b2c3d4e5f6')).psobject.BaseObject, $noNotes)
+Check "time starts as 24 hour and says so" ("$($clock.Rows[0].Cells['Updated'].Value)" -match '^\d\d:\d\d:\d\d \(24HR\)$') $true
+$clock.SwitchClock()
+Check "a click switches to AM/PM and says which" ("$($clock.Rows[0].Cells['Updated'].Value)" -match '^\d{1,2}:\d\d:\d\d \((AM|PM)\)$') $true
+$clock.Display((Pads @('a1b2c3d4e5f6')).psobject.BaseObject, $noNotes)
+Check "a refresh keeps AM/PM" ("$($clock.Rows[0].Cells['Updated'].Value)" -match '\((AM|PM)\)$') $true
+$clock.SwitchClock()
+Check "another click goes back to 24 hour" ("$($clock.Rows[0].Cells['Updated'].Value)" -match '^\d\d:\d\d:\d\d \(24HR\)$') $true
+$clock.Dispose()
+
+"--- Store startup"
+Check "plain exe has no package" (Call 'StoreStartup' 'IsPackaged' @()) $false
+Check "not started by a Store sign-in outside the Store" (Call 'StoreStartup' 'StartedAtSignIn' @()) $false
+foreach ($state in 2, 4) { Check "startup state $state needs no message" ($null -eq (Call 'StoreStartup' 'Problem' @($state))) $true }
+Check "switched off in Windows says where to turn it on" ((Call 'StoreStartup' 'Problem' @(1)) -match 'Settings > Apps > Startup') $true
+Check "blocked by an organisation says so" ((Call 'StoreStartup' 'Problem' @(3)) -match 'organisation') $true
+Check "any other state still gives a message" ($null -ne (Call 'StoreStartup' 'Problem' @(0))) $true
+
+"--- Store package"
+$storeFolder = [IO.Path]::Combine($PSScriptRoot, '..', 'store')
+[xml]$manifest = [IO.File]::ReadAllText([IO.Path]::Combine($storeFolder, 'AppxManifest.xml'))
+$ns = New-Object Xml.XmlNamespaceManager($manifest.NameTable)
+$ns.AddNamespace('m', 'http://schemas.microsoft.com/appx/manifest/foundation/windows10')
+$ns.AddNamespace('uap', 'http://schemas.microsoft.com/appx/manifest/uap/windows10')
+$ns.AddNamespace('rescap', 'http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities')
+$ns.AddNamespace('desktop', 'http://schemas.microsoft.com/appx/manifest/desktop/windows10')
+Check "package version follows the app version" $manifest.SelectSingleNode('//m:Identity', $ns).GetAttribute('Version') "$version.0"
+Check "package starts the app's exe" $manifest.SelectSingleNode('//m:Application', $ns).GetAttribute('Executable') 'ControllerBattery.exe'
+Check "package runs as a normal desktop app" ($null -ne $manifest.SelectSingleNode('//rescap:Capability[@Name="runFullTrust"]', $ns)) $true
+$taskId = $asm.GetType('StoreStartup').GetField('TaskId').GetRawConstantValue()
+Check "manifest declares the startup task the app asks for" $manifest.SelectSingleNode('//desktop:StartupTask', $ns).GetAttribute('TaskId') $taskId
+Check "startup is off until the user ticks the box" $manifest.SelectSingleNode('//desktop:StartupTask', $ns).GetAttribute('Enabled') 'false'
+$images = @($manifest.SelectNodes('//@Square44x44Logo | //@Square150x150Logo | //@Wide310x150Logo', $ns) | ForEach-Object { $_.Value })
+$images += $manifest.SelectSingleNode('//m:Properties/m:Logo', $ns).InnerText
+Check "manifest names its four logos" $images.Count 4
+foreach ($image in $images) {
+    Check "logo exists: $image" ([IO.File]::Exists([IO.Path]::Combine($storeFolder, $image))) $true
+}
 
 "--- settings folder"
 $appData = [IO.Path]::Combine([IO.Path]::GetTempPath(), "cb-appdata-" + [Guid]::NewGuid().ToString('N'))

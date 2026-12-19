@@ -41,7 +41,7 @@ class Overlay : Form
 
     public Overlay()
     {
-        Text = "Controller Battery popup";
+        Text = "Controller Battery overlay";
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = false;

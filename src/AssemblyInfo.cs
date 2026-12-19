@@ -7,9 +7,9 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyProduct("Controller Battery")]
 [assembly: AssemblyCompany("Adrin Paudel")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Adrin Paudel. MIT licence.")]
-[assembly: AssemblyVersion("1.0.1.0")]
-[assembly: AssemblyFileVersion("1.0.1.0")]
-[assembly: AssemblyInformationalVersion("1.0.1")]
+[assembly: AssemblyVersion("1.0.2.0")]
+[assembly: AssemblyFileVersion("1.0.2.0")]
+[assembly: AssemblyInformationalVersion("1.0.2")]
 
 // Load Windows DLLs from System32 only, never from the folder the exe was downloaded to.
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

@@ -3,11 +3,16 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 class ControllerGrid : DataGridView
 {
     const string NotesColumn = "Notes";
+    const string NameColumn = "Controller";
+    const string UpdatedColumn = "Updated";
+    const string Hint = "Add note";
     const string PopupColumn = "Popup";
     const int RowIndent = 22;      // row ticks sit to the right of the header tick
     const int LongestNotes = 240;  // wider notes are cut off, with the full text on hover
@@ -24,10 +29,14 @@ class ControllerGrid : DataGridView
     public string EmptyText = "Looking for controllers...";
     public Action<string, string> NoteEdited;  // controller key, new note
     public Action<string, bool> PopupTicked;   // controller id, shown or not
+    public Action ClockSwitched;               // the Updated times changed width
     readonly ToolTip tips = new ToolTip();
+    readonly ContextMenuStrip addressMenu = new ContextMenuStrip();
     readonly Dictionary<int, int> dragged = new Dictionary<int, int>(); // widths set by hand
     readonly float scale;
     bool arranging = true; // true while the widths are being set by the program
+    bool twelveHour;       // the Updated time shows AM/PM instead of 24 hours
+    DateTime updated;      // when the rows were last refreshed
 
     public ControllerGrid(float scale)
     {
@@ -49,14 +58,13 @@ class ControllerGrid : DataGridView
         DefaultCellStyle.SelectionBackColor = Color.FromArgb(225, 238, 252);
         DefaultCellStyle.SelectionForeColor = SystemColors.WindowText;
 
-        AddText("Controller");
+        AddText(NameColumn);
         AddText("Connection");
         AddText("Battery");
         AddText("Status");
         DataGridViewColumn notes = AddText(NotesColumn);
         notes.ReadOnly = false;
-        notes.ToolTipText = "Click to type a note";
-        AddText("Updated");
+        AddText(UpdatedColumn);
         AddTickColumn();
         BuildHeaderTick();
         arranging = false;
@@ -70,6 +78,8 @@ class ControllerGrid : DataGridView
         {
             if (e.RowIndex < 0) return;
             if (e.ColumnIndex == Columns[NotesColumn].Index) BeginEdit(false);
+            else if (e.ColumnIndex == Columns[NameColumn].Index) ShowAddress(e.RowIndex);
+            else if (e.ColumnIndex == Columns[UpdatedColumn].Index) SwitchClock();
             else if (e.ColumnIndex == Columns[PopupColumn].Index) ToggleRow(Rows[e.RowIndex]);
         };
         KeyDown += delegate(object sender, KeyEventArgs e)
@@ -77,6 +87,13 @@ class ControllerGrid : DataGridView
             if (e.KeyCode == Keys.Space && CurrentCell != null && CurrentCell.OwningColumn.Name == PopupColumn)
                 ToggleRow(CurrentCell.OwningRow);
         };
+        CellMouseEnter += delegate(object sender, DataGridViewCellEventArgs e)
+        {
+            bool clickable = e.RowIndex >= 0 &&
+                (e.ColumnIndex == Columns[NameColumn].Index || e.ColumnIndex == Columns[UpdatedColumn].Index);
+            Cursor = clickable ? Cursors.Hand : Cursors.Default;
+        };
+        CellMouseLeave += delegate { Cursor = Cursors.Default; };
         CellEndEdit += delegate(object sender, DataGridViewCellEventArgs e)
         {
             DataGridViewRow row = Rows[e.RowIndex];
@@ -104,7 +121,8 @@ class ControllerGrid : DataGridView
             }
         }
 
-        string time = DateTime.Now.ToString("HH:mm:ss");
+        updated = DateTime.Now;
+        string time = ClockText();
         bool added = false;
         for (int i = 0; i < readings.Count; i++)
         {
@@ -128,11 +146,13 @@ class ControllerGrid : DataGridView
             bool known = r.Id != null && r.Connection != Reading.NoConnection;
             row.Cells[NotesColumn].ReadOnly = r.Id == null;
             row.Cells[PopupColumn].Tag = known ? r.Id : null;
-            row.Cells["Controller"].Value = r.Name + " #" + (i + 1);
+            row.Cells[NameColumn].Value = r.Name + " #" + (i + 1);
+            row.Cells[NameColumn].ToolTipText = "Click to see its address";
             row.Cells["Connection"].Value = r.Connection;
             row.Cells["Battery"].Value = r.Battery;
             row.Cells["Status"].Value = r.State;
             row.Cells["Updated"].Value = time;
+            row.Cells["Updated"].ToolTipText = "Click to switch between AM/PM and 24 hour";
         }
         if (added && !typing) ClearSelection(); // no highlighted cell until you click one
         if (!typing) Arrange();
@@ -178,7 +198,11 @@ class ControllerGrid : DataGridView
             else
             {
                 width = Columns[i].GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells, true) + Px(4);
-                if (i == NotesIndex) width = Math.Max(Px(Narrowest[i]), Math.Min(width, Px(LongestNotes)));
+                if (i == NotesIndex)
+                {
+                    int hint = TextRenderer.MeasureText(Hint, Font).Width + Px(8);
+                    width = Math.Max(hint, Math.Min(width, Px(LongestNotes)));
+                }
                 if (Columns[i].Name == "Status") width = Math.Min(width, Px(LongestStatus));
             }
             preferred[i] = width;
@@ -202,6 +226,94 @@ class ControllerGrid : DataGridView
         else PopupSwitch.CheckState = on == Rows.Count ? CheckState.Checked : CheckState.Indeterminate;
     }
 
+    // The refresh time as shown, with its style in brackets: 14:05:09 (24HR) or 2:05:09 (PM).
+    public string ClockText()
+    {
+        if (!twelveHour) return updated.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + " (24HR)";
+        return updated.ToString("h:mm:ss", CultureInfo.InvariantCulture) + " (" + (updated.Hour < 12 ? "AM" : "PM") + ")";
+    }
+
+    // A click on an Updated time flips every row between AM/PM and 24 hour.
+    public void SwitchClock()
+    {
+        twelveHour = !twelveHour;
+        string time = ClockText();
+        foreach (DataGridViewRow row in Rows) row.Cells[UpdatedColumn].Value = time;
+        if (!IsCurrentCellInEditMode) Arrange();
+        if (ClockSwitched != null) ClockSwitched();
+    }
+
+    // What an empty note cell says, or null when it shows the note itself.
+    public string HintFor(int rowIndex)
+    {
+        DataGridViewCell cell = Rows[rowIndex].Cells[NotesColumn];
+        return cell.ReadOnly || Convert.ToString(cell.Value).Length > 0 ? null : Hint;
+    }
+
+    public IList<string> AddressLines(int rowIndex)
+    {
+        string mac = Reading.Mac((string)Rows[rowIndex].Tag);
+        if (mac == null) return new[] { "Windows does not give an address for this controller" };
+        return new[] { "MAC address: " + mac, "Note and overlay are remembered for specific MAC addresses" };
+    }
+
+    // The menu for a controller's name: the address line copies the address when clicked.
+    public IList<ToolStripItem> AddressItems(int rowIndex)
+    {
+        string mac = Reading.Mac((string)Rows[rowIndex].Tag);
+        IList<string> lines = AddressLines(rowIndex);
+        var items = new List<ToolStripItem>();
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var item = new ToolStripMenuItem(lines[i]) { Enabled = false };
+            if (mac != null && i == 0)
+            {
+                item.Enabled = true;
+                item.ToolTipText = "Click to copy";
+                item.Click += delegate { Copy(mac); };
+            }
+            items.Add(item);
+        }
+        return items;
+    }
+
+    void ShowAddress(int rowIndex)
+    {
+        addressMenu.Items.Clear();
+        addressMenu.ShowItemToolTips = true;
+        foreach (ToolStripItem item in AddressItems(rowIndex)) addressMenu.Items.Add(item);
+
+        Rectangle cell = GetCellDisplayRectangle(Columns[NameColumn].Index, rowIndex, false);
+        addressMenu.Show(this, new Point(cell.Left, cell.Bottom));
+    }
+
+    void Copy(string text)
+    {
+        try
+        {
+            Clipboard.SetText(text);
+        }
+        catch (ExternalException)
+        {
+            MessageBox.Show(this, "Another program is using the clipboard. Try again.", "Controller Battery");
+        }
+    }
+
+    // The hint is only drawn, never stored, so it cannot be saved as a note.
+    protected override void OnCellPainting(DataGridViewCellPaintingEventArgs e)
+    {
+        base.OnCellPainting(e);
+        if (e.RowIndex < 0 || e.ColumnIndex != NotesIndex || HintFor(e.RowIndex) == null) return;
+        if (IsCurrentCellInEditMode && CurrentCell.RowIndex == e.RowIndex && CurrentCell.ColumnIndex == e.ColumnIndex)
+            return;
+
+        e.Paint(e.CellBounds, DataGridViewPaintParts.All & ~DataGridViewPaintParts.ContentForeground);
+        var area = new Rectangle(e.CellBounds.X + Px(3), e.CellBounds.Y, e.CellBounds.Width - Px(4), e.CellBounds.Height);
+        TextRenderer.DrawText(e.Graphics, Hint, e.CellStyle.Font, area, SystemColors.GrayText,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        e.Handled = true;
+    }
+
     protected override void OnSizeChanged(EventArgs e)
     {
         base.OnSizeChanged(e);
@@ -220,7 +332,11 @@ class ControllerGrid : DataGridView
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) tips.Dispose();
+        if (disposing)
+        {
+            tips.Dispose();
+            addressMenu.Dispose();
+        }
         base.Dispose(disposing);
     }
 
@@ -233,12 +349,12 @@ class ControllerGrid : DataGridView
 
     void BuildHeaderTick()
     {
-        PopupSwitch.Text = "All popups";
+        PopupSwitch.Text = "All overlay";
         PopupSwitch.AutoSize = true;
         PopupSwitch.ThreeState = true;
         PopupSwitch.AutoCheck = false; // the window decides the state after a click
         PopupSwitch.BackColor = SystemColors.Window;
-        tips.SetToolTip(PopupSwitch, "Popup for every controller. The boxes below are for one each.");
+        tips.SetToolTip(PopupSwitch, "Overlay for every controller. The boxes below are for one each.");
         Controls.Add(PopupSwitch);
     }
 
@@ -260,7 +376,7 @@ class ControllerGrid : DataGridView
         DataGridViewColumn column = AddColumn(new DataGridViewCheckBoxColumn(), PopupColumn, "");
         column.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleLeft;
         column.DefaultCellStyle.Padding = new Padding(Px(RowIndent), 0, 0, 0);
-        column.ToolTipText = "Show this controller in the popup";
+        column.ToolTipText = "Overlay this controller";
     }
 
     DataGridViewColumn AddColumn(DataGridViewColumn column, string name, string header)

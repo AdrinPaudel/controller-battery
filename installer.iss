@@ -1,7 +1,7 @@
 ; Builds ControllerBattery-Setup.exe with Inno Setup 6. Run build.cmd first.
 #define AppName "Controller Battery"
 #define AppExe "ControllerBattery.exe"
-#define AppVersion "1.0.1"
+#define AppVersion "1.0.2"
 #define AppUrl "https://github.com/AdrinPaudel/controller-battery"
 
 [Setup]
@@ -37,6 +37,7 @@ UninstallAppRunningError=%1 is still running.%n%nRight-click its icon near the c
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"
+Name: "startup"; Description: "Start with Windows (stays hidden in the tray)"; Flags: unchecked
 
 [Files]
 Source: "{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
@@ -47,7 +48,11 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Registry]
-; The app adds this itself when "Start with Windows" is ticked. Uninstalling removes it.
+; The same startup entry the app's own "Start with Windows" box makes. Ticking it here
+; also clears an old "off" from Task Manager.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "ControllerBattery"; ValueType: string; ValueData: """{app}\{#AppExe}"" --tray"; Tasks: startup; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"; ValueName: "ControllerBattery"; ValueType: none; Tasks: startup; Flags: dontcreatekey deletevalue
+; The app can also add the entry later, so uninstalling always removes it.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "ControllerBattery"; ValueType: none; Flags: dontcreatekey uninsdeletevalue
 
 [Run]

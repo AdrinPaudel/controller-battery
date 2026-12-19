@@ -8,7 +8,7 @@ A small Windows app that shows which game controllers are connected, their batte
 
 | File | For you if |
 | --- | --- |
-| `ControllerBattery-Setup.exe` | You want it installed: you choose the folder, and it gets a Start menu entry (so Windows search finds it), an optional desktop shortcut and an uninstaller. |
+| `ControllerBattery-Setup.exe` | You want it installed: you choose the folder, and it gets a Start menu entry (so Windows search finds it), a desktop shortcut (ticked by default), an optional "Start with Windows" and an uninstaller. |
 | `ControllerBattery.exe` | You want a single file with nothing to install. Run it from anywhere. |
 
 Made by Adrin Paudel.
@@ -19,15 +19,16 @@ Made by Adrin Paudel.
 - Xbox and Xbox-style controllers, where Windows provides a battery reading
 - Stays in the tray when you close the window; quit from the tray icon
 - Can start with Windows (in the tray), only if you tick that box
-- Optional see-through popup in the bottom right corner, chosen per controller and resizable
-- A note for each controller
+- Optional see-through overlay in the bottom right corner, chosen per controller and resizable
+- A note for each controller: click its **Notes** cell and type
+- Click a controller's name to see its MAC address. PlayStation notes and overlay ticks are remembered by that address, over USB or Bluetooth. Click the address to copy it. Windows gives no address for Xbox controllers, so their notes may follow the connection order.
 
 ## What it does not do
 
 - No controllers that need x360ce or another emulator
 - Many USB wireless receivers report no battery, so those show `?`
 - PlayStation levels move in steps of 10%
-- The popup may not show over exclusive full-screen games
+- The overlay may not show over exclusive full-screen games
 - It does not update or remap your controller
 - Only a PS5 controller has been tested on real hardware so far. Reports about other controllers are welcome.
 
@@ -35,7 +36,7 @@ To read a PlayStation controller over Bluetooth, the app switches it to its full
 
 ## Privacy
 
-The app never connects to the internet and collects nothing. It saves your popup choices and notes in `%APPDATA%\ControllerBattery`. If you tick **Start with Windows**, it also adds itself to your startup apps, and unticking removes it.
+The app never connects to the internet and never collects anything. It saves your overlay choices and notes in `%APPDATA%\ControllerBattery`. If you tick **Start with Windows**, it also adds itself to your startup apps, and unticking removes it.
 
 To remove it: if you installed it, uninstall it from Windows Settings. If you use the single file, untick **Start with Windows**, quit from the tray and delete the file. Either way, delete `%APPDATA%\ControllerBattery` if you also want your notes gone.
 
@@ -60,6 +61,8 @@ cd controller-battery
 ```
 
 The installer is built from [installer.iss](installer.iss) with [Inno Setup 6](https://jrsoftware.org/isinfo.php), after the step above.
+
+The Microsoft Store package (the same exe plus a manifest, in [store](store)) is built with `powershell -ExecutionPolicy Bypass -File store\build-store.ps1`, after the first step. It needs the Windows SDK. Fill in [store/identity.txt](store/identity.txt) first.
 
 Tests (no controller needed):
 

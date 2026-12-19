@@ -19,7 +19,7 @@ public class BatteryWindow : Form
     readonly Timer timer = new Timer();
     readonly NotifyIcon tray = new NotifyIcon();
     readonly ContextMenuStrip trayMenu = new ContextMenuStrip();
-    readonly ToolStripMenuItem popupItem = new ToolStripMenuItem("Show battery popup");
+    readonly ToolStripMenuItem popupItem = new ToolStripMenuItem("Show battery overlay");
     readonly Overlay overlay = new Overlay();
     List<Reading> latest = new List<Reading>();
     PopupChoices choices;
@@ -51,6 +51,7 @@ public class BatteryWindow : Form
         grid.PopupSwitch.Click += delegate { Choose(choices.All(grid.PopupSwitch.CheckState != CheckState.Checked)); };
         grid.PopupTicked = (id, on) => Choose(choices.With(id, on));
         grid.NoteEdited = SaveNote;
+        grid.ClockSwitched = FitWidth; // AM/PM times are wider
         bottomBar = new BottomBar(scale);
         bottomBar.Percent = choices.Size;
         bottomBar.SizeChosen = percent => Choose(choices.Resized(percent));
@@ -120,6 +121,10 @@ public class BatteryWindow : Form
         try
         {
             Startup.Set(Application.ExecutablePath, on);
+        }
+        catch (StartupBlockedException blocked)
+        {
+            ShowFileError(blocked.Message);
         }
         catch (Exception error)
         {
