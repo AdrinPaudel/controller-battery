@@ -2,7 +2,7 @@
 
 A small Windows app that shows which game controllers are connected, their battery level and whether they are charging.
 
-![The app window with two controllers](docs/screenshot.png)
+![The app window with sample controller readings and the move, size, and opacity controls](docs/screenshot.png)
 
 **[Download the latest version](https://github.com/AdrinPaudel/controller-battery/releases/latest)** for Windows 10 and 11. Pick one:
 
@@ -20,6 +20,7 @@ Made by Adrin Paudel.
 - Stays in the tray when you close the window; quit from the tray icon
 - Can start with Windows (in the tray), only if you tick that box
 - Optional see-through overlay, chosen per controller. Set its size and opacity, and move it anywhere with **Move overlay**
+- Pick **Move overlay** in the window or tray to drag the overlay, including to another monitor. Untick it when you are done to let clicks pass through again. You can choose **Reset overlay position** in the tray to return to the bottom-right corner of the primary monitor.
 - A note for each controller: click its **Notes** cell and type
 - Click a controller's name to see its MAC address. PlayStation notes and overlay ticks are remembered by that address, over USB or Bluetooth. Click the address to copy it. Windows gives no address for Xbox controllers, so their notes may follow the connection order.
 
@@ -36,7 +37,7 @@ To read a PlayStation controller over Bluetooth, the app switches it to its full
 
 ## Privacy
 
-The app never connects to the internet and never collects anything. It saves your overlay choices and notes in `%APPDATA%\ControllerBattery`. If you tick **Start with Windows**, it also adds itself to your startup apps, and unticking removes it.
+The app makes no network requests and sends no controller data or telemetry. It saves overlay choices, size, opacity, position, and notes in `%APPDATA%\ControllerBattery`. If you tick **Start with Windows**, it also adds itself to your startup apps, and unticking removes it.
 
 To remove it: if you installed it, uninstall it from Windows Settings. If you use the single file, untick **Start with Windows**, quit from the tray and delete the file. Either way, delete `%APPDATA%\ControllerBattery` if you also want your notes gone.
 
@@ -74,6 +75,6 @@ powershell -ExecutionPolicy Bypass -File tests\test.ps1
 
 [MIT](LICENSE). This is a free project made in spare time. It comes as it is, with no warranty and no promise of support, and I am not responsible for anything that happens when you use it. If you do not trust it, read the code and build it yourself.
 
-Download it only from this repository's releases or the download page on my website, and compare the SHA-256 hash in the release notes with your file.
+Download it only from this repository's releases or the [download page on my website](https://apps.paudeladrin.com.np/controller-battery), and compare the SHA-256 hash in the release notes with your file.
 
 Not made by or linked to Sony or Microsoft. PlayStation and Xbox are their trademarks.

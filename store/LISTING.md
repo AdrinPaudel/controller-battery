@@ -12,12 +12,14 @@ Controller Battery shows every game controller connected to your PC, with its ba
 
 - PlayStation 4 and PlayStation 5 controllers, over USB or Bluetooth
 - Xbox and Xbox-style controllers, where Windows provides a battery reading
-- A small see-through overlay on your screen, chosen per controller; set its size and opacity, and move it anywhere
-- A note for each controller, remembered by its Bluetooth address
+- An optional, click-through overlay. Choose which controllers appear, move it across monitors, and adjust its size and opacity.
+- Notes and overlay choices remembered by the controller's MAC address for PlayStation over USB or Bluetooth. Xbox notes may follow connection order.
 - Stays in the system tray when you close the window
 - Optional: start with Windows, only if you tick the box
 
-The app never connects to the internet and never collects anything. It is open source (MIT licence): https://github.com/AdrinPaudel/controller-battery
+The app makes no network requests and sends no controller data or telemetry. Notes and overlay settings stay on your PC. It is open source (MIT licence): https://github.com/AdrinPaudel/controller-battery
+
+Only a PS5 controller has been tested on real hardware so far. Xbox readings depend on the data Windows reports.
 
 **Features list:** Battery percentage and charging state · USB and Bluetooth · Optional on-screen overlay · Notes per controller · Tray icon · No internet, no data collected
 
