@@ -20,6 +20,7 @@ public class BatteryWindow : Form
     readonly NotifyIcon tray = new NotifyIcon();
     readonly ContextMenuStrip trayMenu = new ContextMenuStrip();
     readonly ToolStripMenuItem popupItem = new ToolStripMenuItem("Show battery overlay");
+    readonly ToolStripMenuItem moveItem = new ToolStripMenuItem("Move overlay");
     readonly Overlay overlay = new Overlay();
     List<Reading> latest = new List<Reading>();
     PopupChoices choices;
@@ -41,8 +42,8 @@ public class BatteryWindow : Form
         Icon = Icons.App();
         Font = new Font("Segoe UI", 9);
         AutoScaleMode = AutoScaleMode.None;
-        ClientSize = new Size((int)(640 * scale), (int)(230 * scale));
-        MinimumSize = new Size((int)(500 * scale), (int)(170 * scale));
+        ClientSize = new Size((int)(700 * scale), (int)(230 * scale));
+        MinimumSize = new Size((int)(640 * scale), (int)(170 * scale));
         StartPosition = FormStartPosition.CenterScreen;
 
         grid = new ControllerGrid(scale);
@@ -55,6 +56,10 @@ public class BatteryWindow : Form
         bottomBar = new BottomBar(scale);
         bottomBar.Percent = choices.Size;
         bottomBar.SizeChosen = percent => Choose(choices.Resized(percent));
+        bottomBar.OpacityPercent = choices.Opacity;
+        bottomBar.OpacityChosen = percent => Choose(choices.Faded(percent));
+        bottomBar.MoveChosen = SetMoving;
+        overlay.Moved = place => Choose(choices.Moved(place));
         bottomBar.AutoStart = Startup.IsOn(Application.ExecutablePath);
         bottomBar.AutoStartChosen = SetAutoStart;
 
@@ -180,6 +185,9 @@ public class BatteryWindow : Form
 
         trayMenu.Items.Add("Open", null, delegate { Reveal(); });
         trayMenu.Items.Add(popupItem);
+        moveItem.Click += delegate { SetMoving(!moveItem.Checked); };
+        trayMenu.Items.Add(moveItem);
+        trayMenu.Items.Add("Reset overlay position", null, delegate { Choose(choices.Moved(OverlayPosition.Default)); });
         trayMenu.Items.Add("About", null, delegate { ShowAbout(); });
         trayMenu.Items.Add(new ToolStripSeparator());
         trayMenu.Items.Add("Close", null, delegate { Quit(); });
@@ -203,6 +211,14 @@ public class BatteryWindow : Form
             aboutWindow.ShowDialog();
         }
         aboutWindow = null;
+    }
+
+    // Moving makes the overlay clickable so it can be dragged; the box and the tray item follow.
+    void SetMoving(bool on)
+    {
+        bottomBar.Moving = on;
+        moveItem.Checked = on;
+        overlay.SetMoveMode(on);
     }
 
     void Choose(PopupChoices next)

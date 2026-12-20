@@ -19,7 +19,7 @@ Made by Adrin Paudel.
 - Xbox and Xbox-style controllers, where Windows provides a battery reading
 - Stays in the tray when you close the window; quit from the tray icon
 - Can start with Windows (in the tray), only if you tick that box
-- Optional see-through overlay in the bottom right corner, chosen per controller and resizable
+- Optional see-through overlay, chosen per controller. Set its size and opacity, and move it anywhere with **Move overlay**
 - A note for each controller: click its **Notes** cell and type
 - Click a controller's name to see its MAC address. PlayStation notes and overlay ticks are remembered by that address, over USB or Bluetooth. Click the address to copy it. Windows gives no address for Xbox controllers, so their notes may follow the connection order.
 
@@ -72,4 +72,8 @@ powershell -ExecutionPolicy Bypass -File tests\test.ps1
 
 ## Licence
 
-[MIT](LICENSE). Not made by or linked to Sony or Microsoft. PlayStation and Xbox are their trademarks.
+[MIT](LICENSE). This is a free project made in spare time. It comes as it is, with no warranty and no promise of support, and I am not responsible for anything that happens when you use it. If you do not trust it, read the code and build it yourself.
+
+Download it only from this repository's releases or the download page on my website, and compare the SHA-256 hash in the release notes with your file.
+
+Not made by or linked to Sony or Microsoft. PlayStation and Xbox are their trademarks.

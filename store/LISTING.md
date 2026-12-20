@@ -12,7 +12,7 @@ Controller Battery shows every game controller connected to your PC, with its ba
 
 - PlayStation 4 and PlayStation 5 controllers, over USB or Bluetooth
 - Xbox and Xbox-style controllers, where Windows provides a battery reading
-- A small see-through overlay in the corner of your screen, chosen per controller and resizable
+- A small see-through overlay on your screen, chosen per controller; set its size and opacity, and move it anywhere
 - A note for each controller, remembered by its Bluetooth address
 - Stays in the system tray when you close the window
 - Optional: start with Windows, only if you tick the box

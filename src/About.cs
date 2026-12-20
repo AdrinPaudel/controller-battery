@@ -8,7 +8,7 @@ using System.Windows.Forms;
 public static class About
 {
     public const string SourceUrl = "https://github.com/AdrinPaudel/controller-battery";
-    public const string WebsiteUrl = "https://personalwebsite-gamma-lilac.vercel.app/controller-battery";
+    public const string WebsiteUrl = "https://apps.paudeladrin.com.np/controller-battery";
 
     public static string Version
     {
@@ -28,7 +28,7 @@ public static class About
                 "• Shows the battery level and charging state of connected game controllers",
                 "• PlayStation 4 and 5 controllers, over USB or Bluetooth",
                 "• Xbox and Xbox-style controllers, where Windows provides a reading",
-                "• Optional see-through overlay on screen, and your own note for each controller",
+                "• Optional see-through overlay (size, opacity, movable), and your own note for each controller",
                 "• Can start with Windows, only if you tick that box",
                 "",
                 "WHAT IT DOES NOT DO",
@@ -48,16 +48,24 @@ public static class About
                 "your overlay choices and notes in %APPDATA%\\ControllerBattery. If you tick \"Start",
                 "with Windows\", it also adds itself to your startup apps.",
                 "",
+                "USE AT YOUR OWN RISK",
+                "This is a free project made in spare time. It comes as it is, with",
+                "no warranty and no promise of support. I am not responsible for anything",
+                "that happens when you use it. If you do not trust it, do not run it.",
+                "",
                 "OPEN SOURCE (MIT licence)",
-                "Read the code, or build the app yourself:",
+                "Do not take my word for it: read the code on GitHub and build the app",
+                "yourself. Windows already has the compiler, and the steps are in the README.",
                 SourceUrl,
                 "",
-                "DOWNLOAD",
+                "GET THE OFFICIAL VERSION",
+                "Download only from the links below. Every release lists the SHA-256 hash of",
+                "each file, so you can check that your download is the same file.",
                 SourceUrl + "/releases",
                 WebsiteUrl,
                 "",
                 "Not made by or linked to Sony or Microsoft. PlayStation and Xbox are their",
-                "trademarks. Provided as is, without warranty."
+                "trademarks."
             });
         }
     }

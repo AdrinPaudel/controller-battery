@@ -179,6 +179,8 @@ Check "one unticked keeps numbers" (Numbers $three $all.With('b', $false)) "1,3"
 Check "only one ticked" (Numbers $three (Choices $false 100).With('c', $true)) "3"
 Check "header off clears ticks" (Numbers $three $all.With('b', $true).All($false)) ""
 Check "size is limited" "$((Choices $true 10).Size) $((Choices $true 999).Size)" "60 200"
+Check "opacity is limited" "$($all.Faded(5).Opacity) $($all.Faded(500).Opacity) $($all.Faded(60).Opacity) $($all.Opacity)" "10 100 60 80"
+Check "choices keep their opacity" "$($all.Faded(50).With('b', $false).Resized(120).All($true).Opacity) $($all.Faded(50).Resized(120).Size)" "50 120"
 
 "--- popup layout"
 function Width($label, $state) {
@@ -190,6 +192,61 @@ function Width($label, $state) {
 Check "no room kept for a missing mark" ((Width '15%' 'Not charging') -lt (Width '15%' 'Charging')) $true
 Check "width follows the text" ((Width '5%' 'Charging') -lt (Width '100%' 'Charging')) $true
 Check "narrower than before" ((Width '15%' 'Charging') -lt 120) $true
+
+"--- overlay position"
+Add-Type -AssemblyName System.Drawing
+$posType = $asm.GetType('OverlayPosition')
+function Place($corner, $gapX, $gapY) { [Activator]::CreateInstance($posType, [object[]]@($corner, $gapX, $gapY, $null)) }
+function Box($r) { "$($r.X),$($r.Y)" }
+$area = [Drawing.Rectangle]::new(0, 0, 1000, 800)
+$box = [Drawing.Size]::new(100, 50)
+$default = $posType.GetField('Default').GetValue($null)
+Check "starts bottom-right" (Box $default.BoundsFor($area, $box, [single]1)) "886,736"
+Check "gap follows screen scaling" (Box $default.BoundsFor($area, $box, [single]2)) "872,722"
+Check "keeps clear of a taskbar" (Box $default.BoundsFor([Drawing.Rectangle]::new(0, 40, 1000, 760), $box, [single]1)) "886,736"
+Check "top-left" (Box (Place 0 100 60).BoundsFor($area, $box, [single]1)) "100,60"
+Check "top-right" (Box (Place 1 100 60).BoundsFor($area, $box, [single]1)) "800,60"
+Check "bottom-left" (Box (Place 2 100 60).BoundsFor($area, $box, [single]1)) "100,690"
+Check "same place at another scaling" (Box (Place 0 100 60).BoundsFor($area, $box, [single]1.5)) "150,90"
+Check "stays on a smaller screen" (Box (Place 3 3000 3000).BoundsFor($area, $box, [single]1)) "0,0"
+function Dropped($x, $y, $scaling = 1) {
+    $p = Call 'OverlayPosition' 'Of' @([Drawing.Rectangle]::new($x, $y, 100, 50), $area, [single]$scaling, $null)
+    "$($p.Corner) $($p.GapX) $($p.GapY)"
+}
+Check "dropped near the top-left" (Dropped 100 60) "0 100 60"
+Check "dropped near the top-right" (Dropped 800 60) "1 100 60"
+Check "dropped near the bottom-left" (Dropped 100 690) "2 100 60"
+Check "dropped near the bottom-right" (Dropped 800 690) "3 100 60"
+Check "nearest corner by the middle" (Dropped 460 380) "3 440 370"
+Check "a tiny gap becomes the usual one" (Dropped 5 3) "0 14 14"
+Check "flush against the corner becomes the usual gap" (Dropped 900 750) "3 14 14"
+Check "gaps are kept at normal scaling" (Dropped 150 90 1.5) "0 100 60"
+Check "choices keep their place" (Choices $true 100).Moved((Place 0 60 30)).With('b', $false).All($true).Resized(120).Faded(50).Position.Corner 0
+
+"--- moving the overlay"
+Add-Type -Name Msg -Namespace Test -MemberDefinition @'
+[DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr window, int message, IntPtr a, IntPtr b);
+[DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr window, int index);
+'@
+$overlay = [Activator]::CreateInstance($asm.GetType('Overlay'))
+[void]$overlay.Handle
+function Hit { [int64][Test.Msg]::SendMessage($overlay.Handle, 0x84, [IntPtr]::Zero, [IntPtr]::Zero) }
+function ClickThrough { ([Test.Msg]::GetWindowLong($overlay.Handle, -20) -band 0x20) -ne 0 }
+Check "clicks pass through normally" "$(ClickThrough) $((Hit) -ne 2)" "True True"
+$overlay.SetMoveMode($true)
+Check "clickable and draggable while moving" "$($overlay.MoveMode) $(ClickThrough) $(Hit)" "True False 2"
+$script:dropped = $null
+$overlay.Moved = [Management.Automation.LanguagePrimitives]::ConvertTo({ param($p) $script:dropped = $p }, [Action``1].MakeGenericType($posType))
+$overlay.Bounds = [Drawing.Rectangle]::new(100, 100, 176, 135)
+[void][Test.Msg]::SendMessage($overlay.Handle, 0x231, [IntPtr]::Zero, [IntPtr]::Zero) # starts moving
+[void][Test.Msg]::SendMessage($overlay.Handle, 0x232, [IntPtr]::Zero, [IntPtr]::Zero) # lets go
+Check "letting go reports the new place" "$($script:dropped.Corner)" "0"
+$overlay.SetMoveMode($false)
+$script:dropped = $null
+[void][Test.Msg]::SendMessage($overlay.Handle, 0x232, [IntPtr]::Zero, [IntPtr]::Zero)
+Check "click-through again after moving" "$(ClickThrough) $((Hit) -ne 2) [$($script:dropped)]" "True True []"
+Check "two examples when nothing is shown" ((Call 'Overlay' 'Examples' @()).Count) 2
+$overlay.Dispose()
 
 "--- table"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -293,14 +350,28 @@ Check "shows the saved size" "$($bar.Percent) $($bar.Readout)" "150 150%"
 Check "setting it is not a change" $script:moved 0
 $bar.Slider.Value = 8
 Check "sliding reports the size" "$($script:moved) $($bar.Readout)" "80 80%"
+$script:faded = 0
+$bar.OpacityChosen = [Action[int]] { param($v) $script:faded = $v }
+$bar.OpacityPercent = 50
+Check "shows the saved opacity" "$($bar.OpacityPercent) $($bar.OpacityReadout)" "50 50%"
+Check "setting the opacity is not a change" $script:faded 0
+$bar.OpacitySlider.Value = 9
+Check "sliding reports the opacity" "$($script:faded) $($bar.OpacityReadout) $($bar.Percent)" "90 90% 80"
 Check "start with Windows is off" $bar.AutoStart $false
 $bar.AutoStart = $true
 Check "setting the tick is not a change" $script:ticked.Count 0
 $bar.StartBox.Checked = $false
 Check "unticking is reported" ($script:ticked -join ' ') "False"
-$bar.Size = New-Object Drawing.Size 500, 32
+$bar.Size = New-Object Drawing.Size 640, 32 # the smallest the window goes
 $bar.PerformLayout()
 Check "start box is at the far left" ($bar.StartBox.Left -lt 20 -and $bar.StartBox.Right -lt $bar.Slider.Parent.Left) $true
+Check "move box sits between them" ($bar.MoveBox.Left -gt $bar.StartBox.Right -and $bar.MoveBox.Right -lt $bar.Slider.Parent.Left) $true
+$script:moving = @()
+$bar.MoveChosen = [Action[bool]] { param($on) $script:moving += $on }
+$bar.Moving = $true
+Check "setting the move tick is not a change" $script:moving.Count 0
+$bar.MoveBox.Checked = $false
+Check "unticking move is reported" ($script:moving -join " ") "False"
 $bar.Dispose()
 
 "--- start with Windows"
@@ -333,14 +404,15 @@ Remove-Item $fresh -Recurse -Force
 $aboutType = $asm.GetType('About')
 $aboutText = $aboutType.GetProperty('Text').GetValue($null)
 $version = $aboutType.GetProperty('Version').GetValue($null)
-Check "version" $version "1.0.2"
-Check "exe carries the version" ([Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).ProductVersion) "1.0.2"
+Check "version" $version "1.0.5"
+Check "exe carries the version" ([Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).ProductVersion) "1.0.5"
 $paths = @($asm.GetCustomAttributesData() | Where-Object { $_.AttributeType.Name -eq 'DefaultDllImportSearchPathsAttribute' })
 Check "loads Windows DLLs from System32 only" "$($paths.Count) $($paths[0].ConstructorArguments[0].Value)" "1 2048"
 Check "one icon is made and reused" ([object]::ReferenceEquals((Call 'Icons' 'App' @()), (Call 'Icons' 'App' @()))) $true
 Check "exe names its maker" ([Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).CompanyName) "Adrin Paudel"
-foreach ($needed in @('1.0.2', '%APPDATA%\ControllerBattery', 'Adrin Paudel', 'WHAT IT DOES NOT DO', 'never connects to the internet', 'never collects anything',
-        'https://github.com/AdrinPaudel/controller-battery', '/controller-battery')) {
+foreach ($needed in @('1.0.5', '%APPDATA%\ControllerBattery', 'Adrin Paudel', 'WHAT IT DOES NOT DO', 'never connects to the internet', 'never collects anything',
+        'USE AT YOUR OWN RISK', 'no warranty', 'build the app', 'GET THE OFFICIAL VERSION', 'SHA-256',
+        'https://github.com/AdrinPaudel/controller-battery', 'https://apps.paudeladrin.com.np/controller-battery')) {
     Check "about box mentions $needed" $aboutText.Contains($needed) $true
 }
 Check "about box says overlay, not popup" ($aboutText.ToLower().Contains('popup') -or $aboutText.ToLower().Contains('pop-up')) $false
@@ -377,15 +449,21 @@ $popupFile = [string](Join-Path $folder 'popup.txt')
 $notesFile = [string](Join-Path $folder 'notes.txt')
 function Loaded {
     $c = Call 'Settings' 'Load' @($popupFile)
-    "$($c.DefaultOn) $($c.Size) a=$($c.IsOn('a')) b=$($c.IsOn('b'))"
+    "$($c.DefaultOn) $($c.Size) $($c.Opacity) a=$($c.IsOn('a')) b=$($c.IsOn('b'))"
 }
-Check "popup default off" (Loaded) "False 100 a=False b=False"
+Check "popup default off" (Loaded) "False 100 80 a=False b=False"
 [void](New-Item -ItemType Directory $folder)
 [IO.File]::WriteAllText($popupFile, 'on')
-Check "old setting file still read" (Loaded) "True 100 a=True b=True"
-$saved = (Choices $true 140).With('b', $false)
+Check "old setting file still read" (Loaded) "True 100 80 a=True b=True"
+$first = Call 'Settings' 'Load' @($popupFile)
+Check "no place saved means bottom-right" "$($first.Position.Corner) $($first.Position.GapX) $($first.Position.GapY) [$($first.Position.Monitor)]" "3 14 14 []"
+$saved = (Choices $true 140).Faded(60).With('b', $false)
 [void](Call 'Settings' 'Save' @($popupFile, $saved.psobject.BaseObject))
-Check "choices saved" (Loaded) "True 140 a=True b=False"
+Check "choices saved" (Loaded) "True 140 60 a=True b=False"
+$placed = $saved.Moved([Activator]::CreateInstance($posType, [object[]]@(1, 90, 40, "\\.\DISPLAY2")))
+[void](Call 'Settings' 'Save' @($popupFile, $placed.psobject.BaseObject))
+$back = Call 'Settings' 'Load' @($popupFile)
+Check "place saved" "$($back.Position.Corner) $($back.Position.GapX) $($back.Position.GapY) $($back.Position.Monitor)" '1 90 40 \\.\DISPLAY2'
 Check "no notes yet" (Call 'Notes' 'Load' @($notesFile)).Count 0
 $notes = New-Object 'System.Collections.Generic.Dictionary[string,string]'
 $notes['aa11'] = 'blue one'
