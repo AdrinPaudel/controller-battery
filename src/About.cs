@@ -9,6 +9,9 @@ public static class About
 {
     public const string SourceUrl = "https://github.com/AdrinPaudel/controller-battery";
     public const string WebsiteUrl = "https://apps.paudeladrin.com.np/controller-battery";
+    public const string PrivacyUrl = WebsiteUrl + "/privacy-policy";
+    public const string TermsUrl = WebsiteUrl + "/terms-of-service";
+    public const string SupportUrl = WebsiteUrl + "/support";
 
     public static string Version
     {
@@ -47,6 +50,14 @@ public static class About
                 "The app never connects to the internet and never collects anything. It saves",
                 "your overlay choices and notes in %APPDATA%\\ControllerBattery. If you tick \"Start",
                 "with Windows\", it also adds itself to your startup apps.",
+                "",
+                "PRIVACY POLICY, TERMS AND SUPPORT",
+                "Privacy policy:",
+                PrivacyUrl,
+                "Terms of service:",
+                TermsUrl,
+                "Help and support:",
+                SupportUrl,
                 "",
                 "USE AT YOUR OWN RISK",
                 "This is a free project made in spare time. It comes as it is, with",

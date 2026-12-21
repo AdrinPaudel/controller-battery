@@ -404,13 +404,13 @@ Remove-Item $fresh -Recurse -Force
 $aboutType = $asm.GetType('About')
 $aboutText = $aboutType.GetProperty('Text').GetValue($null)
 $version = $aboutType.GetProperty('Version').GetValue($null)
-Check "version" $version "1.0.5"
-Check "exe carries the version" ([Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).ProductVersion) "1.0.5"
+Check "version" $version "1.0.6"
+Check "exe carries the version" ([Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).ProductVersion) "1.0.6"
 $paths = @($asm.GetCustomAttributesData() | Where-Object { $_.AttributeType.Name -eq 'DefaultDllImportSearchPathsAttribute' })
 Check "loads Windows DLLs from System32 only" "$($paths.Count) $($paths[0].ConstructorArguments[0].Value)" "1 2048"
 Check "one icon is made and reused" ([object]::ReferenceEquals((Call 'Icons' 'App' @()), (Call 'Icons' 'App' @()))) $true
 Check "exe names its maker" ([Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).CompanyName) "Adrin Paudel"
-foreach ($needed in @('1.0.5', '%APPDATA%\ControllerBattery', 'Adrin Paudel', 'WHAT IT DOES NOT DO', 'never connects to the internet', 'never collects anything',
+foreach ($needed in @('1.0.6', 'controller-battery/privacy-policy', 'controller-battery/terms-of-service', 'controller-battery/support', '%APPDATA%\ControllerBattery', 'Adrin Paudel', 'WHAT IT DOES NOT DO', 'never connects to the internet', 'never collects anything',
         'USE AT YOUR OWN RISK', 'no warranty', 'build the app', 'GET THE OFFICIAL VERSION', 'SHA-256',
         'https://github.com/AdrinPaudel/controller-battery', 'https://apps.paudeladrin.com.np/controller-battery')) {
     Check "about box mentions $needed" $aboutText.Contains($needed) $true
@@ -434,9 +434,15 @@ Check "shows with the window" $button.Visible $true
 "      window $($window.Bounds) client top $($window.PointToScreen([Drawing.Point]::Empty).Y) button $($button.Bounds)"
 Check "is in the title bar" ($button.Top -ge $window.Top -and $button.Bottom -le $window.PointToScreen([Drawing.Point]::Empty).Y) $true
 Check "is in the right half" ($button.Left -gt $window.Left + 350 -and $button.Right -lt $window.Right - 60) $true
-$before = $button.Left - $window.Left
+$before = $button.Bounds
 $window.Left = -3600; $window.Width = 900; [Windows.Forms.Application]::DoEvents()
-Check "follows a move and resize" ($button.Left - $window.Left) ($before + 200)
+# DWM can return a different caption area after a move. Check against the new
+# caption bounds instead of assuming that the button tracks the width delta.
+$captionMethod = $button.GetType().GetMethod('CaptionButtons', [Reflection.BindingFlags]'Instance, NonPublic')
+$caption = $captionMethod.Invoke($button, $null)
+$expected = Call 'TitleButton' 'Place' @($window.Bounds, $caption, $button.Width)
+Check "moves after a window move and resize" ($button.Bounds -ne $before) $true
+Check "follows a move and resize" $button.Bounds $expected
 $window.Hide(); [Windows.Forms.Application]::DoEvents()
 Check "hides with the window" $button.Visible $false
 $window.Show(); [Windows.Forms.Application]::DoEvents()

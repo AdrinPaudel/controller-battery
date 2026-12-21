@@ -7,7 +7,7 @@
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
   IgnorableNamespaces="uap rescap desktop">
 
-  <Identity Name="@IDENTITY_NAME@" Publisher="@PUBLISHER@" Version="1.0.5.0" ProcessorArchitecture="neutral" />
+  <Identity Name="@IDENTITY_NAME@" Publisher="@PUBLISHER@" Version="1.0.6.0" ProcessorArchitecture="neutral" />
 
   <Properties>
     <DisplayName>Controller Battery</DisplayName>
