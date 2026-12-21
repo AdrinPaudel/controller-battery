@@ -11,6 +11,8 @@ A small Windows app that shows which game controllers are connected, their batte
 | `ControllerBattery-Setup.exe` | You want it installed: you choose the folder, and it gets a Start menu entry (so Windows search finds it), a desktop shortcut (ticked by default), an optional "Start with Windows" and an uninstaller. |
 | `ControllerBattery.exe` | You want a single file with nothing to install. Run it from anywhere. |
 
+Windows downloads are available for the latest release. To build an older version, check out its [source tag](https://github.com/AdrinPaudel/controller-battery/tags) and run `build.cmd`.
+
 Made by Adrin Paudel.
 
 ## What it does

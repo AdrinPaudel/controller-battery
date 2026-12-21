@@ -1,0 +1,71 @@
+name: Retire old downloads
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: controller-battery-downloads
+  cancel-in-progress: false
+
+jobs:
+  retire-old-downloads:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Move older binary releases to drafts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISHED_RELEASE_ID: ${{ github.event.release.id }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+
+          endpoint = f"repos/{os.environ['GITHUB_REPOSITORY']}/releases"
+          binaries = {'ControllerBattery.exe', 'ControllerBattery-Setup.exe'}
+
+          def api(path, *args):
+              output = subprocess.check_output(['gh', 'api', path, *args], text=True)
+              return json.loads(output)
+
+          def version(release):
+              match = re.fullmatch(r'v(\d+)\.(\d+)\.(\d+)', release['tag_name'])
+              return tuple(map(int, match.groups())) if match else None
+
+          latest = api(f'{endpoint}/latest')
+          published_id = os.environ.get('PUBLISHED_RELEASE_ID')
+          if published_id and latest['id'] != int(published_id):
+              print('The published release is not marked latest.')
+              raise SystemExit(0)
+
+          latest_version = version(latest)
+          uploaded = {asset['name'] for asset in latest['assets']
+                      if asset['state'] == 'uploaded' and asset['size'] > 0}
+          if latest_version is None or not binaries <= uploaded:
+              raise SystemExit('The latest release must have a version tag and both Windows files.')
+
+          pages = api(f'{endpoint}?per_page=100', '--paginate', '--slurp')
+          for page in pages:
+              for release in page:
+                  old_version = version(release)
+                  asset_names = {asset['name'] for asset in release['assets']}
+                  if release['draft'] or old_version is None or old_version >= latest_version or not (asset_names & binaries):
+                      continue
+                  if api(f'{endpoint}/latest')['id'] != latest['id']:
+                      raise SystemExit('The latest release changed. Run again for the new release.')
+                  archived = api(f"{endpoint}/{release['id']}", '--method', 'PATCH',
+                                 '-F', 'draft=true', '-f', 'make_latest=false')
+                  if not archived['draft']:
+                      raise SystemExit(f"Could not make {release['tag_name']} a draft.")
+                  print(f"Moved {release['tag_name']} to drafts.")
+
+          print(f"Windows downloads are available for {latest['tag_name']}.")
+          PY
