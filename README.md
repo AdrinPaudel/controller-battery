@@ -2,7 +2,7 @@
 
 A small Windows app that shows which game controllers are connected, their battery level and whether they are charging.
 
-![The app window with sample controller readings and the move, size, and opacity controls](docs/screenshot.png)
+![Controller Battery on Windows with two sample readings and the native minimize, maximize, and close buttons](docs/screenshot.png)
 
 **[Download the latest version](https://github.com/AdrinPaudel/controller-battery/releases/latest)** for Windows 10 and 11. Pick one:
 
@@ -36,6 +36,12 @@ Made by Adrin Paudel.
 - Only a PS5 controller has been tested on real hardware so far. Reports about other controllers are welcome.
 
 To read a PlayStation controller over Bluetooth, the app switches it to its full report mode. A very old game may then ignore it until you reconnect it.
+
+## Battery overlay
+
+| One controller | Two controllers, one charging | Drag to move |
+| :---: | :---: | :---: |
+| <img src="docs/overlay-single.png" width="175" alt="A single controller at 80% battery"> | <img src="docs/overlay-two-charging.png" width="194" alt="Two controllers at 80% and 40%, with the second charging"> | <img src="docs/overlay-move.png" width="194" alt="Overlay with a blue outline and a Drag to move handle"> |
 
 ## Privacy
 
